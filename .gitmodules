@@ -1,3 +1,21 @@
 [submodule "vg"]
 	path = vg
 	url = https://github.com/ocxtal/vg.git
+[submodule "kcmp/dozeu"]
+	path = kcmp/dozeu
+	url = https://github.com/ocxtal/dozeu.git
+[submodule "kcmp/gssw"]
+	path = kcmp/gssw
+	url = https://github.com/ocxtal/gssw.git
+[submodule "kcmp/spoa"]
+	path = kcmp/spoa
+	url = https://github.com/ocxtal/spoa.git
+[submodule "kcmp/abPOA"]
+	path = kcmp/abPOA
+	url = https://github.com/ocxtal/abPOA.git
+[submodule "kcmp/GraphAligner"]
+	path = kcmp/GraphAligner
+	url = https://github.com/ocxtal/GraphAligner.git
+[submodule "kcmp/poasta"]
+	path = kcmp/poasta
+	url = https://github.com/ocxtal/poasta.git
