@@ -1,13 +1,13 @@
 """Record the alignment problems of the kernel comparison from vg map.
 
-usage: kcmp_record.py OUTDIR --build-tag TAG [--regions A_ctrl_chr6,B_MHC,D_SMN] [--lengths 100,150,250]
+usage: kcmp_record.py OUTDIR [--regions A_ctrl_chr6,B_MHC,D_SMN] [--lengths 100,150,250]
                       [--reads-dir DIR] [--regions-tsv TSV] [--reads c1.fq] [--cpus 2,10]
 
-Runs vg-native-kcmp-TAG (the build of the kcmp branch of vg) as vg map --xdrop-alignment on
+Runs bench/bin/vg-native-kcmp (the build of the kcmp branch of vg) as vg map --xdrop-alignment on
 <region>.<len>.<reads>, single-end (the interleaved FASTQ without -i, so both mates are mapped as
 independent reads) with 1 thread, and VG_KCMP_RECORD set. The build writes one problem at every
 call of the X-drop alignment that has a seed, at the point where the downward extension starts
-(DozeuInterface::record_problem; format in scripts/kcmp/problem.h).
+(DozeuInterface::record_problem; format in kcmp/problem.h).
 Results: OUTDIR/problems/<region>.<len>.txt and one line per run in OUTDIR/record.jsonl with the
 number of problems, their nodes, bases and query bases.
 Runs already in record.jsonl are skipped.
@@ -52,7 +52,7 @@ def record(a, region, chrom, length, cpu):
     label = '%s.%d' % (region, length)
     reads = os.path.join(a.reads_dir, '%s.%s' % (label, a.reads))
     out = os.path.join(a.outdir, 'problems', label + '.txt')
-    vg = os.path.join(BIN, 'vg-native-kcmp-' + a.build_tag)
+    vg = os.path.join(BIN, 'vg-native-kcmp')
     idx = os.path.join(INDEX, chrom)
     cmd = ['taskset', '-c', str(cpu), vg, 'map', '-x', idx + '.xg', '-g', idx + '.gcsa', '-f', reads, '-t', '1',
            '--xdrop-alignment']
@@ -78,7 +78,6 @@ def record(a, region, chrom, length, cpu):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('outdir')
-    ap.add_argument('--build-tag', required=True)
     ap.add_argument('--regions', default='A_ctrl_chr6,B_MHC,D_SMN')
     ap.add_argument('--lengths', default='100,150,250')
     ap.add_argument('--reads-dir', default=os.path.join(ROOT, 'bench', 'regions', 'hg002_reads'))

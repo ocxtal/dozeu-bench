@@ -1,19 +1,16 @@
-# Builds the kernel comparison harness $(OUT)/kcmp-harness-$(SIMD)-$(TAG).
-#   make SIMD=avx2|sse41 TAG=<name of the build> OUT=<dir>
-# The libraries are the git repositories in DEPS, each on its kcmp branch. Nothing is
-# written into them: the objects, the protobuf sources of GraphAligner and the cargo target
+# Builds the kernel comparison harness $(OUT)/kcmp-harness-$(SIMD).
+#   make SIMD=avx2|sse41 OUT=<dir>
+# Builds the harness (harness.cpp, graphaligner.cpp, rescore.cpp) and the libraries in the
+# directories next to this file (git repositories, each on its kcmp branch). Nothing is written
+# into the libraries: the objects, the protobuf sources of GraphAligner and the cargo target
 # directory of POASTA go to BUILD.
-# dozeu and GSSW are compiled with the flags of the vg build (-O3 -march=native, GSSW with
-# -fno-strict-aliasing; see bench/patches/gssw-no-strict-aliasing.md). abPOA and SPOA choose their
-# vector width from the compiler flags, so SIMD limits what -march=native offers them: avx2 turns
-# off AVX-512, sse41 turns off AVX and above.
-DEPS ?= ../../kcmp
+# dozeu and GSSW are compiled with -O3 -march=native. GSSW also takes -fno-strict-aliasing: without
+# it gcc 15 drops the stores to the traceback matrices of the 16-bit fill. abPOA and SPOA choose
+# their vector width from the compiler flags, so SIMD limits what -march=native offers them: avx2
+# turns off AVX-512, sse41 turns off AVX and above.
 SIMD ?= avx2
 OUT ?= .
-BUILD ?= ../../.build/kcmp-harness-$(SIMD)
-ifeq ($(TAG),)
-$(error TAG is not set)
-endif
+BUILD ?= ../.build/kcmp-harness-$(SIMD)
 
 CC ?= gcc
 CXX ?= g++
@@ -35,40 +32,40 @@ GA_OBJ = $(BUILD)/graphaligner.o $(addprefix $(BUILD)/ga/,$(addsuffix .o,$(GA_SR
 # GraphAligner's own flags (its makefile) with -march=native
 GA_FLAGS = -std=c++14 $(OPT) -g -I. -I$(BUILD)/ga -I$(GA)/src -I$(GA)/concurrentqueue -I$(GA)/BBHash -I$(GA)/zstr/src \
 	-I$(GA)/parallel-hashmap/parallel_hashmap/ `pkg-config --cflags protobuf libsparsehash` -fopenmp -Wno-unused-parameter
-GA = $(DEPS)/GraphAligner
+GA = GraphAligner
 OBJ = $(BUILD)/harness.o $(BUILD)/rescore.o $(BUILD)/gssw.o $(ABPOA_OBJ) $(SPOA_OBJ) $(GA_OBJ)
 
-all: $(OUT)/kcmp-harness-$(SIMD)-$(TAG)
+all: $(OUT)/kcmp-harness-$(SIMD)
 
 POASTA_LIB = $(BUILD)/poasta/release/libpoasta.a
 
-$(OUT)/kcmp-harness-$(SIMD)-$(TAG): $(OBJ) $(POASTA_LIB)
+$(OUT)/kcmp-harness-$(SIMD): $(OBJ) $(POASTA_LIB)
 	$(CXX) $(OPT) -static -fopenmp -o $@ $(OBJ) $(POASTA_LIB) `pkg-config --libs --static protobuf` -lz -lm -lpthread -ldl
 
 # POASTA's release profile for the host CPU, with the tracing events compiled out (its feature for
 # benchmark builds).
-$(POASTA_LIB): $(DEPS)/poasta/src/kcmp.rs
-	cd $(DEPS)/poasta && RUSTFLAGS="-C target-cpu=native" cargo build --release --lib --features disable_tracing \
+$(POASTA_LIB): poasta/src/kcmp.rs
+	cd poasta && RUSTFLAGS="-C target-cpu=native" cargo build --release --lib --features disable_tracing \
 		--target-dir $(abspath $(BUILD))/poasta
 
 $(BUILD)/harness.o: harness.cpp problem.h kcmp_probe.h | $(BUILD)/spoa
-	$(CXX) -std=c++17 $(OPT) -Wno-cast-user-defined -c -I$(DEPS)/dozeu -I$(DEPS)/gssw/src \
-		-I$(DEPS)/abPOA/include -I$(DEPS)/spoa/include -o $@ harness.cpp
+	$(CXX) -std=c++17 $(OPT) -Wno-cast-user-defined -c -Idozeu -Igssw/src \
+		-IabPOA/include -Ispoa/include -o $@ harness.cpp
 
 $(BUILD)/rescore.o: rescore.cpp problem.h | $(BUILD)/spoa
 	$(CXX) -std=c++17 $(OPT) -c -o $@ rescore.cpp
 
-$(BUILD)/gssw.o: $(DEPS)/gssw/src/gssw.c | $(BUILD)/spoa
+$(BUILD)/gssw.o: gssw/src/gssw.c | $(BUILD)/spoa
 	$(CC) -Wall -O3 -g -fno-strict-aliasing -march=native -c -o $@ $<
 
 # abPOA's own flags (its Makefile), with the vector width fixed by the compiler flags instead of
 # its runtime dispatch.
-$(BUILD)/abpoa/%.o: $(DEPS)/abPOA/src/%.c | $(BUILD)/abpoa
+$(BUILD)/abpoa/%.o: abPOA/src/%.c | $(BUILD)/abpoa
 	$(CC) $(OPT) $(LIMIT) -Wall -Wno-unused-function -Wno-misleading-indentation -DUSE_SIMDE \
-		-DSIMDE_ENABLE_NATIVE_ALIASES -I. -I$(DEPS)/abPOA/include -c -o $@ $<
+		-DSIMDE_ENABLE_NATIVE_ALIASES -I. -IabPOA/include -c -o $@ $<
 
-$(BUILD)/spoa/%.o: $(DEPS)/spoa/src/%.cpp | $(BUILD)/spoa
-	$(CXX) -std=c++17 $(OPT) $(LIMIT) -I. -I$(DEPS)/spoa/include -c -o $@ $<
+$(BUILD)/spoa/%.o: spoa/src/%.cpp | $(BUILD)/spoa
+	$(CXX) -std=c++17 $(OPT) $(LIMIT) -I. -Ispoa/include -c -o $@ $<
 
 $(BUILD)/graphaligner.o: graphaligner.cpp problem.h kcmp_probe.h $(BUILD)/ga/vg.pb.h | $(BUILD)/ga
 	$(CXX) $(GA_FLAGS) -c -o $@ graphaligner.cpp

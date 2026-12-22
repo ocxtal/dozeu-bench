@@ -1,13 +1,13 @@
 """Run the kernels of the kernel comparison on the recorded problems.
 
-usage: kcmp_run.py OUTDIR --build-tag TAG [--regions A_ctrl_chr6,B_MHC,D_SMN] [--lengths 100,150,250] [--reps N]
+usage: kcmp_run.py OUTDIR [--regions A_ctrl_chr6,B_MHC,D_SMN] [--lengths 100,150,250] [--reps N]
                    [--cpus 2,10] [--kernels ...]
 
-Problems: OUTDIR/problems/<region>.<len>.txt (kcmp_record.py). Kernels (scripts/kcmp/harness.cpp):
-  dozeu, gssw, graphaligner, poasta, ref   bench/bin/kcmp-harness-avx2-TAG (ref: the scalar DP of the
+Problems: OUTDIR/problems/<region>.<len>.txt (kcmp_record.py). Kernels (kcmp/harness.cpp):
+  dozeu, gssw, graphaligner, poasta, ref   bench/bin/kcmp-harness-avx2 (ref: the scalar DP of the
                                            harness, a check of gssw). The two harness binaries
                                            differ only in the flags of abPOA and SPOA.
-  abpoa.avx2, abpoa.sse41                  bench/bin/kcmp-harness-<simd>-TAG
+  abpoa.avx2, abpoa.sse41                  bench/bin/kcmp-harness-<simd>
   spoa.avx2, spoa.sse41
 One run is one kernel on one problem file, 1 thread, on one of --cpus; the runs are taken from one
 seeded random queue by the CPUs. Inside a run the harness solves every problem --reps times and
@@ -40,20 +40,20 @@ KERNELS = ['dozeu', 'gssw', 'ref', 'abpoa.avx2', 'abpoa.sse41', 'spoa.avx2', 'sp
 LOCK = threading.Lock()
 
 
-def environment(a):
+def environment():
     return dict(time_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), kernel=os.uname().release,
                 governors=sorted(set(read_file('/sys/devices/system/cpu/cpu%d/cpufreq/scaling_governor' % i)
                                      for i in range(os.cpu_count()))),
                 boost=read_file('/sys/devices/system/cpu/cpufreq/boost'),
                 cpu=subprocess.run(['lscpu'], stdout=subprocess.PIPE).stdout.decode().split('Model name:')[1].split('\n')[0].strip(),
-                binaries={b: sha256(os.path.join(BIN, b)) for b in ['kcmp-harness-%s-%s' % (s, a.build_tag) for s in ('avx2', 'sse41')]})
+                binaries={b: sha256(os.path.join(BIN, b)) for b in ['kcmp-harness-avx2', 'kcmp-harness-sse41']})
 
 
 def run_one(a, label, kernel, cpu):
     problems = os.path.join(a.outdir, 'problems', label + '.txt')
     out = os.path.join(a.outdir, 'results', '%s.%s.tsv' % (label, kernel))
     name, _, simd = kernel.partition('.')
-    cmd = ['taskset', '-c', str(cpu), os.path.join(BIN, 'kcmp-harness-%s-%s' % (simd or 'avx2', a.build_tag)), name, problems,
+    cmd = ['taskset', '-c', str(cpu), os.path.join(BIN, 'kcmp-harness-' + (simd or 'avx2')), name, problems,
            '--reps', str(a.reps)]
     t0 = time.perf_counter()
     with open(out, 'wb') as f:
@@ -72,7 +72,6 @@ def run_one(a, label, kernel, cpu):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('outdir')
-    ap.add_argument('--build-tag', required=True)
     ap.add_argument('--regions', default='A_ctrl_chr6,B_MHC,D_SMN')
     ap.add_argument('--lengths', default='100,150,250')
     ap.add_argument('--reps', type=int, default=3)
@@ -81,7 +80,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(os.path.join(a.outdir, 'results'), exist_ok=True)
     with open(os.path.join(a.outdir, 'env.%s.json' % time.strftime('%Y%m%dT%H%M%S')), 'w') as f:
-        json.dump(environment(a), f, indent=2)
+        json.dump(environment(), f, indent=2)
     path = os.path.join(a.outdir, 'runs.jsonl')
     done = set()
     if os.path.exists(path):
